@@ -1,0 +1,1478 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ADAUSDT Simulator — Live График (30m–4h) и Точный Расчёт</title>
+  <style>
+    :root {
+      --bg: #fefdf5;
+      --surface: #ffffff;
+      --surface-alt: #f6f8f7;
+      --border: #dce5e2;
+      --text: #162220;
+      --muted: #5a6d69;
+      --accent: #40e0d0;
+      --accent-dark: #149e90;
+      --short: #e11d48;
+      --short-bg: #fff1f2;
+      --long: #059669;
+      --long-bg: #ecfdf5;
+      --warn: #d97706;
+      --warn-bg: #fffbeb;
+      --shadow: 0 8px 24px rgba(22, 34, 32, 0.06);
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    .container { max-width: 1440px; margin: 0 auto; }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+      padding: 16px 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.22rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(64, 224, 208, 0.2);
+      color: var(--accent-dark);
+      border: 1px solid rgba(20, 158, 144, 0.25);
+    }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+
+    .live-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #9ca3af;
+    }
+
+    .live-dot.connected {
+      background: #10b981;
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.2);
+      animation: pulse 1.6s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+
+    .params-grid {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(170px, 1fr));
+      gap: 14px;
+      margin-bottom: 16px;
+    }
+
+    @media (max-width: 1180px) {
+      .params-grid { grid-template-columns: repeat(3, minmax(180px, 1fr)); }
+    }
+
+    @media (max-width: 680px) {
+      .params-grid { grid-template-columns: 1fr; }
+    }
+
+    .param-col {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .param-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+    }
+
+    .field-group { display: flex; flex-direction: column; gap: 6px; }
+    .field-group label { font-size: 0.8rem; color: var(--muted); font-weight: 500; }
+
+    input[type="date"],
+    input[type="number"],
+    input[type="text"] {
+      width: 100%;
+      padding: 9px 11px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      outline: none;
+    }
+
+    input:focus {
+      border-color: var(--accent-dark);
+      box-shadow: 0 0 0 3px rgba(64, 224, 208, 0.22);
+      background: #fff;
+    }
+
+    .dir-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+    .dir-btn {
+      padding: 9px 8px;
+      border-radius: 9px;
+      border: 1.5px solid var(--border);
+      background: var(--surface-alt);
+      font-weight: 700;
+      font-size: 0.84rem;
+      cursor: pointer;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    .dir-btn.active-short {
+      background: var(--short-bg);
+      border-color: var(--short);
+      color: var(--short);
+    }
+
+    .dir-btn.active-long {
+      background: var(--long-bg);
+      border-color: var(--long);
+      color: var(--long);
+    }
+
+    .quick-pills { display: flex; flex-wrap: wrap; gap: 5px; }
+
+    .pill-btn {
+      flex: 1;
+      min-width: 36px;
+      padding: 5px 6px;
+      font-size: 0.76rem;
+      font-weight: 600;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .pill-btn:hover, .pill-btn.active-tf {
+      border-color: var(--accent-dark);
+      background: rgba(64, 224, 208, 0.22);
+      color: var(--accent-dark);
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .checkbox-row input { width: 16px; height: 16px; accent-color: var(--accent-dark); }
+
+    .actions-col { display: flex; flex-direction: column; gap: 7px; }
+
+    .btn-primary {
+      width: 100%;
+      padding: 10px 14px;
+      border: none;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #27cbb9, #149e90);
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 0.92rem;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(20, 158, 144, 0.25);
+    }
+
+    .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .btn-secondary {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: var(--surface-alt);
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.82rem;
+      cursor: pointer;
+    }
+
+    .btn-secondary:hover { border-color: var(--accent-dark); }
+
+    .status-bar {
+      padding: 11px 16px;
+      border-radius: 11px;
+      margin-bottom: 16px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .status-bar.loading { background: var(--warn-bg); border-color: #fcd34d; color: #92400e; }
+    .status-bar.error { background: var(--short-bg); border-color: #fda4af; color: #9f1239; }
+    .status-bar.ok { background: var(--long-bg); border-color: #6ee7b7; color: #065f46; }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(160px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 1050px) { .summary-grid { grid-template-columns: repeat(2, 1fr); } }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .stat-label {
+      font-size: 0.76rem;
+      color: var(--muted);
+      font-weight: 700;
+      text-transform: uppercase;
+      margin-bottom: 5px;
+    }
+
+    .stat-value { font-size: 1.4rem; font-weight: 800; }
+    .stat-sub { font-size: 0.79rem; color: var(--muted); margin-top: 4px; }
+    .pos { color: var(--long); }
+    .neg { color: var(--short); }
+
+    .chart-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      margin-bottom: 18px;
+      box-shadow: var(--shadow);
+      position: relative;
+    }
+
+    .chart-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .chart-header h2 { margin: 0; font-size: 1rem; display: flex; align-items: center; gap: 10px; }
+    .tf-group { display: inline-flex; gap: 6px; align-items: center; }
+
+    .legend-inline {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .dot-swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+
+    .canvas-wrap { position: relative; width: 100%; }
+    canvas#liveCandleChart { width: 100%; height: 390px; display: block; cursor: crosshair; }
+    canvas#pnlChart { width: 100%; height: 210px; display: block; }
+
+    .chart-tooltip {
+      position: absolute;
+      pointer-events: none;
+      background: rgba(22, 34, 32, 0.94);
+      color: #fff;
+      padding: 9px 12px;
+      border-radius: 9px;
+      font-size: 0.79rem;
+      line-height: 1.45;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+      z-index: 10;
+      display: none;
+      white-space: nowrap;
+    }
+
+    .table-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .table-toolbar {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .table-toolbar h2 { margin: 0; font-size: 1rem; }
+    .table-scroll { overflow-x: auto; max-height: 580px; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; white-space: nowrap; }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--surface-alt);
+      color: var(--muted);
+      font-weight: 700;
+      text-align: right;
+      padding: 11px 11px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    thead th:first-child, thead th:nth-child(2), thead th:last-child { text-align: left; }
+    thead th:hover { color: var(--text); background: #ebf2ef; }
+
+    tbody td {
+      padding: 9px 11px;
+      text-align: right;
+      border-bottom: 1px solid #eef3f1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    tbody td:first-child, tbody td:nth-child(2), tbody td:last-child { text-align: left; }
+    tbody tr:hover { background: #f9fcfb; }
+
+    .tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 0.74rem; font-weight: 700; }
+    .tag-short { background: var(--short-bg); color: var(--short); }
+    .tag-long { background: var(--long-bg); color: var(--long); }
+    .tag-win { background: var(--long-bg); color: var(--long); }
+    .tag-loss { background: #f3f4f6; color: #4b5563; }
+    .tag-liq { background: var(--short-bg); color: var(--short); }
+    .tag-active { background: var(--warn-bg); color: var(--warn); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>
+        <span>ADAUSDT — Live График (30m–4h) и Точный Симулятор</span>
+        <span class="badge" id="headerTickerBadge">ADAUSDT · 30m LIVE</span>
+      </h1>
+      <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+        <div class="live-pill">
+          <span class="live-dot" id="liveDot"></span>
+          <span id="livePriceText">Live: подключение...</span>
+        </div>
+        <div class="live-pill" id="sourceBadge">Источник: готов</div>
+      </div>
+    </header>
+
+    <section class="params-grid">
+      <div class="param-col">
+        <div class="param-title">1. Направление</div>
+        <div class="dir-switch">
+          <button type="button" id="btnShort" class="dir-btn active-short" onclick="setDirection('SHORT')">
+            SHORT<br /><small>Продажа</small>
+          </button>
+          <button type="button" id="btnLong" class="dir-btn" onclick="setDirection('LONG')">
+            LONG<br /><small>Покупка</small>
+          </button>
+        </div>
+        <div class="field-group">
+          <label for="symbolInput">Торговая пара</label>
+          <input type="text" id="symbolInput" value="ADAUSDT" />
+        </div>
+      </div>
+
+      <div class="param-col">
+        <div class="param-title">2. Дата ОТ</div>
+        <div class="field-group">
+          <label for="dateFrom">Начало периода (UTC)</label>
+          <input type="date" id="dateFrom" />
+        </div>
+        <div class="quick-pills">
+          <button type="button" class="pill-btn" onclick="setPresetDays(3)">3д</button>
+          <button type="button" class="pill-btn" onclick="setPresetDays(7)">7д</button>
+          <button type="button" class="pill-btn" onclick="setPresetDays(14)">14д</button>
+          <button type="button" class="pill-btn" onclick="setPresetDays(30)">30д</button>
+        </div>
+      </div>
+
+      <div class="param-col">
+        <div class="param-title">3. Дата ДО</div>
+        <div class="field-group">
+          <label for="dateTo">Конец периода (UTC)</label>
+          <input type="date" id="dateTo" />
+        </div>
+        <div style="font-size: 0.78rem; color: var(--muted);" id="daysCounter">Выбрано дней: —</div>
+      </div>
+
+      <div class="param-col">
+        <div class="param-title">4. Размер ставки</div>
+        <div class="field-group">
+          <label for="marginInput">Маржа на 1 день ($)</label>
+          <input type="number" id="marginInput" value="10" min="1" step="1" oninput="recalcOnly()" />
+        </div>
+        <div class="quick-pills">
+          <button type="button" class="pill-btn" onclick="setMargin(5)">$5</button>
+          <button type="button" class="pill-btn" onclick="setMargin(10)">$10</button>
+          <button type="button" class="pill-btn" onclick="setMargin(25)">$25</button>
+          <button type="button" class="pill-btn" onclick="setMargin(50)">$50</button>
+        </div>
+      </div>
+
+      <div class="param-col">
+        <div class="param-title">5. Плечо (Leverage)</div>
+        <div class="field-group">
+          <label for="leverageInput">Кредитное плечо (x)</label>
+          <input type="number" id="leverageInput" value="30" min="1" max="125" step="1" oninput="recalcOnly()" />
+        </div>
+        <div class="quick-pills">
+          <button type="button" class="pill-btn" onclick="setLeverage(10)">10x</button>
+          <button type="button" class="pill-btn" onclick="setLeverage(20)">20x</button>
+          <button type="button" class="pill-btn" onclick="setLeverage(30)">30x</button>
+          <button type="button" class="pill-btn" onclick="setLeverage(50)">50x</button>
+        </div>
+      </div>
+
+      <div class="param-col">
+        <div class="param-title">6. Условия и расчёт</div>
+        <div class="field-group">
+          <label for="feeInput">Комиссия Taker (% за сторону)</label>
+          <input type="number" id="feeInput" value="0.05" min="0" max="1" step="0.01" oninput="recalcOnly()" />
+        </div>
+        <label class="checkbox-row">
+          <input type="checkbox" id="liqCheck" checked onchange="recalcOnly()" />
+          <span>Учитывать ликвидацию (изолированная маржа)</span>
+        </label>
+        <div class="actions-col">
+          <button type="button" id="runBtn" class="btn-primary" onclick="loadAndSimulate()">
+            Обновить график и расчёт
+          </button>
+          <button type="button" class="btn-secondary" onclick="exportCSV()">
+            Скачать таблицу (CSV)
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <div id="statusBar" class="status-bar">
+      <span id="statusText">Инициализация...</span>
+      <span id="notionalInfo">Объём 1 сделки: $300.00</span>
+    </div>
+
+    <section class="chart-box">
+      <div class="chart-header">
+        <h2>
+          <span>Реальный свечной график со сделками</span>
+          <span class="tf-group">
+            <button type="button" class="pill-btn active-tf" id="tf-30m" onclick="setTimeframe('30m')">30m</button>
+            <button type="button" class="pill-btn" id="tf-1h" onclick="setTimeframe('1h')">1h</button>
+            <button type="button" class="pill-btn" id="tf-4h" onclick="setTimeframe('4h')">4h</button>
+          </span>
+        </h2>
+        <div class="legend-inline">
+          <span class="legend-item"><span class="dot-swatch" style="background:#e11d48;"></span>▼ Вход SHORT</span>
+          <span class="legend-item"><span class="dot-swatch" style="background:#059669;"></span>▲ Вход LONG</span>
+          <span class="legend-item"><span class="dot-swatch" style="background:#0ea5e9;"></span>● Выход</span>
+          <span class="legend-item"><span class="dot-swatch" style="background:#f59e0b;"></span>✕ Ликвидация</span>
+        </div>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="liveCandleChart"></canvas>
+        <div id="chartTooltip" class="chart-tooltip"></div>
+      </div>
+    </section>
+
+    <section class="summary-grid">
+      <div class="stat-card">
+        <div class="stat-label">Итоговый чистый PnL</div>
+        <div class="stat-value" id="statTotalPnl">$0.00</div>
+        <div class="stat-sub" id="statRoi">ROI к вложенной марже: 0.00%</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Всего сделок (дней)</div>
+        <div class="stat-value" id="statTrades">0</div>
+        <div class="stat-sub" id="statCapitalUsed">Сумма всех ставок: $0.00</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Винрейт (Win / Loss)</div>
+        <div class="stat-value" id="statWinrate">0.0%</div>
+        <div class="stat-sub" id="statWinLoss">0 побед / 0 убытков</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Ликвидации</div>
+        <div class="stat-value neg" id="statLiqs">0</div>
+        <div class="stat-sub" id="statLiqThreshold">Запас до ликв.: ~2.82%</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Комиссии (в закрытых)</div>
+        <div class="stat-value" id="statFees">$0.00</div>
+        <div class="stat-sub" id="statBestWorst">Лучший / худший день: —</div>
+      </div>
+    </section>
+
+    <section class="chart-box">
+      <div class="chart-header">
+        <h2>Кривая накопленного PnL ($)</h2>
+        <span style="font-size: 0.82rem; color: var(--muted);" id="chartRangeLabel">—</span>
+      </div>
+      <canvas id="pnlChart"></canvas>
+    </section>
+
+    <section class="table-box">
+      <div class="table-toolbar">
+        <h2>Детализация сделок по дням (в столбиках)</h2>
+        <span style="font-size: 0.82rem; color: var(--muted);">Нажмите на заголовок столбца для сортировки</span>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th onclick="sortTable('date')">Дата (UTC) ↕</th>
+              <th onclick="sortTable('direction')">Направление ↕</th>
+              <th onclick="sortTable('open')">Вход / Open ↕</th>
+              <th onclick="sortTable('liqPrice')">Цена ликв. ↕</th>
+              <th onclick="sortTable('high')">High ↕</th>
+              <th onclick="sortTable('low')">Low ↕</th>
+              <th onclick="sortTable('close')">Выход / Close ↕</th>
+              <th onclick="sortTable('movePct')">Ход цены % ↕</th>
+              <th onclick="sortTable('fee')">Комиссия ($) ↕</th>
+              <th onclick="sortTable('pnl')">PnL дня ($) ↕</th>
+              <th onclick="sortTable('cumPnl')">Накопл. PnL ($) ↕</th>
+              <th onclick="sortTable('status')">Статус ↕</th>
+            </tr>
+          </thead>
+          <tbody id="resultsBody">
+            <tr>
+              <td colspan="12" style="text-align: center; padding: 28px; color: var(--muted);">
+                Загрузка данных...
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    let currentDirection = "SHORT";
+    let currentTimeframe = "30m";
+    let intradayCandles = [];
+    let dailyCandles = [];
+    let simulatedRows = [];
+    let tradeMarkers = [];
+    let sortKey = "date";
+    let sortAsc = true;
+    let liveSocket = null;
+    let hoverIndex = -1;
+
+    const MMR = 0.004;
+
+    function formatDateUTC(d) {
+      return d.toISOString().slice(0, 10);
+    }
+
+    function setStatus(text, type = "") {
+      const bar = document.getElementById("statusBar");
+      const span = document.getElementById("statusText");
+      bar.className = "status-bar " + type;
+      span.textContent = text;
+    }
+
+    function setDirection(dir) {
+      currentDirection = dir;
+      document.getElementById("btnShort").className = "dir-btn" + (dir === "SHORT" ? " active-short" : "");
+      document.getElementById("btnLong").className = "dir-btn" + (dir === "LONG" ? " active-long" : "");
+      recalcOnly();
+    }
+
+    function setTimeframe(tf) {
+      currentTimeframe = tf;
+      ["30m", "1h", "4h"].forEach((item) => {
+        const el = document.getElementById("tf-" + item);
+        if (el) el.className = "pill-btn" + (item === tf ? " active-tf" : "");
+      });
+      loadAndSimulate();
+    }
+
+    function setMargin(val) {
+      document.getElementById("marginInput").value = val;
+      recalcOnly();
+    }
+
+    function setLeverage(val) {
+      document.getElementById("leverageInput").value = val;
+      recalcOnly();
+    }
+
+    function setPresetDays(days) {
+      const today = new Date();
+      const start = new Date(today);
+      start.setUTCDate(today.getUTCDate() - (days - 1));
+
+      document.getElementById("dateFrom").value = formatDateUTC(start);
+      document.getElementById("dateTo").value = formatDateUTC(today);
+      updateDaysCounter();
+      loadAndSimulate();
+    }
+
+    function updateDaysCounter() {
+      const fromVal = document.getElementById("dateFrom").value;
+      const toVal = document.getElementById("dateTo").value;
+      const el = document.getElementById("daysCounter");
+      if (!fromVal || !toVal) {
+        el.textContent = "Выбрано дней: —";
+        return;
+      }
+      const d1 = new Date(fromVal + "T00:00:00Z");
+      const d2 = new Date(toVal + "T00:00:00Z");
+      const diff = Math.floor((d2 - d1) / 86400000) + 1;
+      el.textContent = diff > 0 ? `Выбрано дней: ${diff}` : "Некорректный диапазон дат";
+    }
+
+    function tfToMs(tf) {
+      if (tf === "30m") return 30 * 60 * 1000;
+      if (tf === "1h") return 60 * 60 * 1000;
+      return 4 * 60 * 60 * 1000;
+    }
+
+    async function fetchIntradayKlines(symbol, interval, startMs, endMs) {
+      const cleanSymbol = symbol.trim().toUpperCase() || "ADAUSDT";
+      const endpoints = [
+        { url: "https://fapi.binance.com/fapi/v1/klines", label: "Binance Futures LIVE" },
+        { url: "https://api.binance.com/api/v3/klines", label: "Binance Spot LIVE" },
+      ];
+
+      const stepMs = tfToMs(interval);
+
+      for (const ep of endpoints) {
+        try {
+          let cursor = startMs;
+          const rows = [];
+          while (cursor <= endMs) {
+            const reqUrl =
+              `${ep.url}?symbol=${encodeURIComponent(cleanSymbol)}` +
+              `&interval=${encodeURIComponent(interval)}&startTime=${cursor}&endTime=${endMs}&limit=1000`;
+
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 12000);
+            let resp;
+            try {
+              resp = await fetch(reqUrl, { signal: controller.signal });
+            } finally {
+              clearTimeout(timer);
+            }
+
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const data = await resp.json();
+            if (!Array.isArray(data) || data.length === 0) break;
+
+            for (const r of data) {
+              const t = Number(r[0]);
+              if (t > endMs) break;
+              rows.push({
+                time: t,
+                date: new Date(t).toISOString().slice(0, 10),
+                open: parseFloat(r[1]),
+                high: parseFloat(r[2]),
+                low: parseFloat(r[3]),
+                close: parseFloat(r[4]),
+                volume: parseFloat(r[5]),
+              });
+            }
+
+            const lastT = Number(data[data.length - 1][0]);
+            if (lastT <= cursor || data.length < 1000) break;
+            cursor = lastT + stepMs;
+          }
+
+          if (rows.length > 0) {
+            document.getElementById("sourceBadge").textContent = `Источник: ${ep.label} (${interval})`;
+            return rows;
+          }
+        } catch (err) {
+          console.warn(`Ошибка ${ep.label}:`, err);
+        }
+      }
+
+      throw new Error("Не удалось загрузить свечи с Binance API. Проверьте сеть или символ.");
+    }
+
+    function buildDailyFromIntraday(candles) {
+      const byDay = new Map();
+      for (const c of candles) {
+        if (!byDay.has(c.date)) {
+          byDay.set(c.date, []);
+        }
+        byDay.get(c.date).push(c);
+      }
+
+      const todayUtc = formatDateUTC(new Date());
+      const result = [];
+
+      for (const [date, list] of byDay.entries()) {
+        list.sort((a, b) => a.time - b.time);
+        let high = -Infinity;
+        let low = Infinity;
+        for (const item of list) {
+          if (item.high > high) high = item.high;
+          if (item.low < low) low = item.low;
+        }
+        result.push({
+          date,
+          isToday: date === todayUtc,
+          open: list[0].open,
+          high,
+          low,
+          close: list[list.length - 1].close,
+          openTime: list[0].time,
+          closeTime: list[list.length - 1].time,
+          bars: list,
+        });
+      }
+      return result;
+    }
+
+    function connectLiveStream(symbol, interval) {
+      if (liveSocket) {
+        try { liveSocket.close(); } catch (_) {}
+        liveSocket = null;
+      }
+
+      const symLower = (symbol.trim() || "ADAUSDT").toLowerCase();
+      const dot = document.getElementById("liveDot");
+      const priceText = document.getElementById("livePriceText");
+      dot.className = "live-dot";
+      priceText.textContent = "Live: подключение...";
+
+      const wsUrl = `wss://fstream.binance.com/ws/${symLower}@kline_${interval}`;
+      const ws = new WebSocket(wsUrl);
+      liveSocket = ws;
+
+      ws.onopen = () => {
+        dot.className = "live-dot connected";
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          if (!msg.k) return;
+          const k = msg.k;
+          const barTime = Number(k.t);
+          const barDate = new Date(barTime).toISOString().slice(0, 10);
+          const updatedBar = {
+            time: barTime,
+            date: barDate,
+            open: parseFloat(k.o),
+            high: parseFloat(k.h),
+            low: parseFloat(k.l),
+            close: parseFloat(k.c),
+            volume: parseFloat(k.v),
+          };
+
+          priceText.textContent = `Live ${symbol.toUpperCase()}: $${updatedBar.close.toFixed(4)}`;
+
+          const toStr = document.getElementById("dateTo").value;
+          const todayStr = formatDateUTC(new Date());
+          if (toStr >= todayStr && intradayCandles.length > 0) {
+            const last = intradayCandles[intradayCandles.length - 1];
+            if (last.time === updatedBar.time) {
+              intradayCandles[intradayCandles.length - 1] = updatedBar;
+            } else if (updatedBar.time > last.time && updatedBar.date <= toStr) {
+              intradayCandles.push(updatedBar);
+            }
+            dailyCandles = buildDailyFromIntraday(intradayCandles);
+            recalcOnly(true);
+          }
+        } catch (_) {}
+      };
+
+      ws.onerror = () => {
+        dot.className = "live-dot";
+        priceText.textContent = "Live: поток недоступен";
+      };
+
+      ws.onclose = () => {
+        if (liveSocket === ws) {
+          dot.className = "live-dot";
+        }
+      };
+    }
+
+    async function loadAndSimulate() {
+      const btn = document.getElementById("runBtn");
+      const symbol = document.getElementById("symbolInput").value.trim().toUpperCase() || "ADAUSDT";
+      const fromStr = document.getElementById("dateFrom").value;
+      const toStr = document.getElementById("dateTo").value;
+
+      document.getElementById("headerTickerBadge").textContent = `${symbol} · ${currentTimeframe} LIVE`;
+      updateDaysCounter();
+      btn.disabled = true;
+
+      try {
+        const startMs = Date.parse(fromStr + "T00:00:00Z");
+        const endMs = Date.parse(toStr + "T23:59:59Z");
+        if (isNaN(startMs) || isNaN(endMs) || startMs > endMs) {
+          throw new Error("Проверьте корректность дат ОТ и ДО.");
+        }
+
+        setStatus(`Загрузка реальных ${currentTimeframe} свечей ${symbol}...`, "loading");
+        intradayCandles = await fetchIntradayKlines(symbol, currentTimeframe, startMs, endMs);
+        dailyCandles = buildDailyFromIntraday(intradayCandles);
+
+        setStatus(
+          `Загружено ${intradayCandles.length} свечей (${currentTimeframe}) за ${dailyCandles.length} дн. (${dailyCandles[0].date} — ${dailyCandles[dailyCandles.length - 1].date}).`,
+          "ok"
+        );
+
+        recalcOnly(true);
+        connectLiveStream(symbol, currentTimeframe);
+      } catch (err) {
+        console.error(err);
+        setStatus("Ошибка: " + err.message, "error");
+        intradayCandles = [];
+        dailyCandles = [];
+        simulatedRows = [];
+        tradeMarkers = [];
+        renderTable();
+        drawCandleChart();
+        drawPnlChart();
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function recalcOnly(shouldRenderTable = true) {
+      const margin = Math.max(0.01, parseFloat(document.getElementById("marginInput").value) || 10);
+      const leverage = Math.max(1, parseFloat(document.getElementById("leverageInput").value) || 30);
+      const feeRate = Math.max(0, (parseFloat(document.getElementById("feeInput").value) || 0) / 100);
+      const checkLiq = document.getElementById("liqCheck").checked;
+
+      const notional = margin * leverage;
+      const entryFee = notional * feeRate;
+      const netMarginAfterEntry = margin - entryFee;
+
+      const approxMovePct =
+        currentDirection === "SHORT"
+          ? Math.max(0.0005, (netMarginAfterEntry / notional - MMR - feeRate) / (1 + MMR + feeRate))
+          : Math.max(0.0005, (netMarginAfterEntry / notional - MMR - feeRate) / (1 - MMR - feeRate));
+
+      document.getElementById("notionalInfo").textContent =
+        `Объём 1 сделки: $${notional.toFixed(2)} (${currentDirection}) · Комиссия вход+выход: ~$${(entryFee * 2).toFixed(2)}`;
+      document.getElementById("statLiqThreshold").textContent =
+        `Ход до ликвидации: ~${(approxMovePct * 100).toFixed(2)}%`;
+
+      if (!dailyCandles.length) {
+        updateSummary(0, 0, 0, 0, 0, 0, 0, null);
+        return;
+      }
+
+      let cumPnl = 0;
+      let totalClosedFees = 0;
+      let wins = 0;
+      let losses = 0;
+      let liqs = 0;
+      let bestDay = -Infinity;
+      let worstDay = Infinity;
+      tradeMarkers = [];
+
+      simulatedRows = dailyCandles.map((d) => {
+        const entry = d.open;
+        const exitPrice = d.close;
+        const coins = notional / entry;
+
+        const denom =
+          currentDirection === "SHORT"
+            ? coins * (1 + MMR + feeRate)
+            : Math.max(1e-9, coins * (1 - MMR - feeRate));
+
+        const liqPrice =
+          currentDirection === "SHORT"
+            ? (coins * entry + netMarginAfterEntry) / denom
+            : (coins * entry - netMarginAfterEntry) / denom;
+
+        let liqBarTime = null;
+        if (checkLiq && netMarginAfterEntry > 0) {
+          for (const bar of d.bars) {
+            if (currentDirection === "SHORT" && bar.high >= liqPrice) {
+              liqBarTime = bar.time;
+              break;
+            }
+            if (currentDirection === "LONG" && bar.low <= liqPrice) {
+              liqBarTime = bar.time;
+              break;
+            }
+          }
+        }
+
+        const movePct = ((exitPrice - entry) / entry) * 100;
+        let pnl = 0;
+        let feePaid = 0;
+        let status = "";
+
+        if (liqBarTime !== null) {
+          pnl = -margin;
+          feePaid = entryFee;
+          liqs++;
+          losses++;
+          status = "LIQUIDATED";
+        } else {
+          const exitNotional = coins * exitPrice;
+          const exitFee = exitNotional * feeRate;
+          feePaid = entryFee + exitFee;
+          totalClosedFees += feePaid;
+
+          const grossPnl =
+            currentDirection === "SHORT"
+              ? coins * (entry - exitPrice)
+              : coins * (exitPrice - entry);
+
+          pnl = Math.max(-margin, grossPnl - feePaid);
+
+          if (d.isToday) {
+            status = "ACTIVE";
+          } else if (pnl >= 0) {
+            wins++;
+            status = "WIN";
+          } else {
+            losses++;
+            status = "LOSS";
+          }
+        }
+
+        cumPnl += pnl;
+        if (pnl > bestDay) bestDay = pnl;
+        if (pnl < worstDay) worstDay = pnl;
+
+        tradeMarkers.push({
+          date: d.date,
+          direction: currentDirection,
+          entryTime: d.openTime,
+          entryPrice: entry,
+          exitTime: liqBarTime !== null ? liqBarTime : d.closeTime,
+          exitPrice: liqBarTime !== null ? liqPrice : exitPrice,
+          status,
+          pnl,
+        });
+
+        return {
+          date: d.date,
+          direction: currentDirection,
+          open: entry,
+          liqPrice,
+          high: d.high,
+          low: d.low,
+          close: exitPrice,
+          movePct,
+          fee: feePaid,
+          pnl,
+          cumPnl,
+          status,
+        };
+      });
+
+      updateSummary(
+        cumPnl,
+        margin * simulatedRows.length,
+        simulatedRows.length,
+        wins,
+        losses,
+        liqs,
+        totalClosedFees,
+        { bestDay, worstDay }
+      );
+
+      if (shouldRenderTable) renderTable();
+      drawCandleChart();
+      drawPnlChart();
+    }
+
+    function updateSummary(cumPnl, totalMarginUsed, count, wins, losses, liqs, totalFees, extremes) {
+      const pnlEl = document.getElementById("statTotalPnl");
+      pnlEl.textContent = `${cumPnl >= 0 ? "+" : ""}$${cumPnl.toFixed(2)}`;
+      pnlEl.className = "stat-value " + (cumPnl >= 0 ? "pos" : "neg");
+
+      const roi = totalMarginUsed > 0 ? (cumPnl / totalMarginUsed) * 100 : 0;
+      document.getElementById("statRoi").textContent =
+        `ROI к сумме ставок: ${roi >= 0 ? "+" : ""}${roi.toFixed(2)}%`;
+
+      document.getElementById("statTrades").textContent = count;
+      document.getElementById("statCapitalUsed").textContent =
+        `Сумма всех ставок: $${totalMarginUsed.toFixed(2)}`;
+
+      const closedCount = wins + losses;
+      const winrate = closedCount > 0 ? (wins / closedCount) * 100 : 0;
+      document.getElementById("statWinrate").textContent = `${winrate.toFixed(1)}%`;
+      document.getElementById("statWinLoss").textContent = `${wins} побед / ${losses} убытков`;
+
+      document.getElementById("statLiqs").textContent = liqs;
+      document.getElementById("statFees").textContent = `$${(totalFees || 0).toFixed(2)}`;
+
+      if (extremes && count > 0) {
+        document.getElementById("statBestWorst").textContent =
+          `Лучший: ${extremes.bestDay >= 0 ? "+" : ""}$${extremes.bestDay.toFixed(2)} | Худший: $${extremes.worstDay.toFixed(2)}`;
+      } else {
+        document.getElementById("statBestWorst").textContent = "Лучший / худший день: —";
+      }
+    }
+
+    function drawCandleChart() {
+      const canvas = document.getElementById("liveCandleChart");
+      const ctx = canvas.getContext("2d");
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+
+      const W = rect.width;
+      const H = 390;
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, W, H);
+
+      if (!intradayCandles.length) {
+        ctx.fillStyle = "#5a6d69";
+        ctx.font = "14px sans-serif";
+        ctx.fillText("Нет свечей для отображения графика", 24, H / 2);
+        return;
+      }
+
+      const padLeft = 64;
+      const padRight = 22;
+      const padTop = 22;
+      const padBottom = 30;
+      const plotW = W - padLeft - padRight;
+      const plotH = H - padTop - padBottom;
+
+      let minPrice = Infinity;
+      let maxPrice = -Infinity;
+      for (const c of intradayCandles) {
+        if (c.low < minPrice) minPrice = c.low;
+        if (c.high > maxPrice) maxPrice = c.high;
+      }
+      const pricePad = (maxPrice - minPrice) * 0.08 || 0.001;
+      minPrice -= pricePad;
+      maxPrice += pricePad;
+      const priceRange = maxPrice - minPrice;
+
+      const count = intradayCandles.length;
+      const stepX = plotW / Math.max(1, count);
+      const candleW = Math.max(1.5, Math.min(12, stepX * 0.68));
+
+      const timeToIndex = new Map();
+      intradayCandles.forEach((c, idx) => timeToIndex.set(c.time, idx));
+
+      const idxToX = (idx) => padLeft + idx * stepX + stepX / 2;
+      const priceToY = (p) => padTop + ((maxPrice - p) / priceRange) * plotH;
+
+      ctx.strokeStyle = "#edf2f0";
+      ctx.lineWidth = 1;
+      ctx.fillStyle = "#5a6d69";
+      ctx.font = "11px sans-serif";
+      ctx.textAlign = "right";
+
+      const gridRows = 5;
+      for (let i = 0; i <= gridRows; i++) {
+        const p = minPrice + (priceRange * i) / gridRows;
+        const y = priceToY(p);
+        ctx.beginPath();
+        ctx.moveTo(padLeft, y);
+        ctx.lineTo(W - padRight, y);
+        ctx.stroke();
+        ctx.fillText(p.toFixed(4), padLeft - 8, y + 4);
+      }
+
+      ctx.textAlign = "center";
+      let lastDrawnLabelX = -100;
+      intradayCandles.forEach((c, idx) => {
+        if (c.time % 86400000 === 0) {
+          const x = idxToX(idx);
+          ctx.strokeStyle = "#e2eae7";
+          ctx.beginPath();
+          ctx.moveTo(x, padTop);
+          ctx.lineTo(x, H - padBottom);
+          ctx.stroke();
+
+          if (x - lastDrawnLabelX > 65) {
+            ctx.fillStyle = "#5a6d69";
+            ctx.fillText(c.date.slice(5), x, H - 10);
+            lastDrawnLabelX = x;
+          }
+        }
+      });
+
+      if (hoverIndex >= 0 && hoverIndex < count) {
+        const hx = idxToX(hoverIndex);
+        ctx.strokeStyle = "rgba(20, 158, 144, 0.45)";
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(hx, padTop);
+        ctx.lineTo(hx, H - padBottom);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      intradayCandles.forEach((c, idx) => {
+        const x = idxToX(idx);
+        const isUp = c.close >= c.open;
+        const color = isUp ? "#10b981" : "#f43f5e";
+
+        const yHigh = priceToY(c.high);
+        const yLow = priceToY(c.low);
+        const yOpen = priceToY(c.open);
+        const yClose = priceToY(c.close);
+
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(x, yHigh);
+        ctx.lineTo(x, yLow);
+        ctx.stroke();
+
+        const bodyTop = Math.min(yOpen, yClose);
+        const bodyH = Math.max(1.5, Math.abs(yClose - yOpen));
+        ctx.fillStyle = color;
+        ctx.fillRect(x - candleW / 2, bodyTop, candleW, bodyH);
+      });
+
+      for (const m of tradeMarkers) {
+        const iEntry = timeToIndex.get(m.entryTime);
+        const iExit = timeToIndex.get(m.exitTime);
+        if (iEntry === undefined || iExit === undefined) continue;
+
+        const x1 = idxToX(iEntry);
+        const y1 = priceToY(m.entryPrice);
+        const x2 = idxToX(iExit);
+        const y2 = priceToY(m.exitPrice);
+
+        ctx.strokeStyle =
+          m.status === "LIQUIDATED"
+            ? "#f59e0b"
+            : m.pnl >= 0
+            ? "#059669"
+            : "#e11d48";
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = m.direction === "SHORT" ? "#e11d48" : "#059669";
+        ctx.beginPath();
+        if (m.direction === "SHORT") {
+          ctx.moveTo(x1, y1 - 3);
+          ctx.lineTo(x1 - 5, y1 - 12);
+          ctx.lineTo(x1 + 5, y1 - 12);
+        } else {
+          ctx.moveTo(x1, y1 + 3);
+          ctx.lineTo(x1 - 5, y1 + 12);
+          ctx.lineTo(x1 + 5, y1 + 12);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        if (m.status === "LIQUIDATED") {
+          ctx.strokeStyle = "#d97706";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(x2 - 4, y2 - 4);
+          ctx.lineTo(x2 + 4, y2 + 4);
+          ctx.moveTo(x2 + 4, y2 - 4);
+          ctx.lineTo(x2 - 4, y2 + 4);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = "#0ea5e9";
+          ctx.beginPath();
+          ctx.arc(x2, y2, 3.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    function drawPnlChart() {
+      const canvas = document.getElementById("pnlChart");
+      const ctx = canvas.getContext("2d");
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+
+      const W = rect.width;
+      const H = 210;
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, W, H);
+
+      const labelEl = document.getElementById("chartRangeLabel");
+      if (!simulatedRows.length) {
+        labelEl.textContent = "—";
+        return;
+      }
+
+      labelEl.textContent = `${simulatedRows[0].date} — ${simulatedRows[simulatedRows.length - 1].date}`;
+
+      const values = [0, ...simulatedRows.map((r) => r.cumPnl)];
+      const minVal = Math.min(...values);
+      const maxVal = Math.max(...values);
+      const range = Math.max(1, maxVal - minVal);
+
+      const padLeft = 64;
+      const padRight = 22;
+      const padTop = 18;
+      const padBottom = 24;
+      const plotW = W - padLeft - padRight;
+      const plotH = H - padTop - padBottom;
+
+      const toX = (idx) => padLeft + (idx / Math.max(1, values.length - 1)) * plotW;
+      const toY = (val) => padTop + ((maxVal - val) / range) * plotH;
+
+      const zeroY = toY(0);
+      ctx.strokeStyle = "#cbd5e1";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(padLeft, zeroY);
+      ctx.lineTo(W - padRight, zeroY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = "#5a6d69";
+      ctx.font = "11px sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText(`$${maxVal.toFixed(0)}`, padLeft - 8, padTop + 8);
+      ctx.fillText(`$0`, padLeft - 8, zeroY + 4);
+      ctx.fillText(`$${minVal.toFixed(0)}`, padLeft - 8, H - padBottom);
+
+      const finalVal = values[values.length - 1];
+      ctx.strokeStyle = finalVal >= 0 ? "#059669" : "#e11d48";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      values.forEach((v, i) => {
+        const x = toX(i);
+        const y = toY(v);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      ctx.lineTo(toX(values.length - 1), zeroY);
+      ctx.lineTo(toX(0), zeroY);
+      ctx.closePath();
+      ctx.fillStyle = finalVal >= 0 ? "rgba(5, 150, 105, 0.12)" : "rgba(225, 29, 72, 0.12)";
+      ctx.fill();
+    }
+
+    function sortTable(key) {
+      if (sortKey === key) sortAsc = !sortAsc;
+      else {
+        sortKey = key;
+        sortAsc = true;
+      }
+      renderTable();
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById("resultsBody");
+      if (!simulatedRows.length) {
+        tbody.innerHTML = `<tr><td colspan="12" style="text-align:center; padding:26px; color:var(--muted);">Нет данных для отображения</td></tr>`;
+        return;
+      }
+
+      const sorted = [...simulatedRows].sort((a, b) => {
+        const va = a[sortKey];
+        const vb = b[sortKey];
+        if (typeof va === "string") return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+        return sortAsc ? va - vb : vb - va;
+      });
+
+      tbody.innerHTML = sorted
+        .map((r) => {
+          const dirBadge =
+            r.direction === "SHORT"
+              ? `<span class="tag tag-short">SHORT · Продажа</span>`
+              : `<span class="tag tag-long">LONG · Покупка</span>`;
+
+          const statusBadge =
+            r.status === "LIQUIDATED"
+              ? `<span class="tag tag-liq">LIQUIDATED</span>`
+              : r.status === "ACTIVE"
+              ? `<span class="tag tag-active">В ПРОЦЕССЕ</span>`
+              : r.status === "WIN"
+              ? `<span class="tag tag-win">WIN</span>`
+              : `<span class="tag tag-loss">LOSS</span>`;
+
+          const pnlClass = r.pnl >= 0 ? "pos" : "neg";
+          const cumClass = r.cumPnl >= 0 ? "pos" : "neg";
+          const moveClass = r.movePct >= 0 ? "pos" : "neg";
+
+          return `
+            <tr>
+              <td><strong>${r.date}</strong></td>
+              <td>${dirBadge}</td>
+              <td>${r.open.toFixed(4)}</td>
+              <td style="color:var(--warn);">${r.liqPrice.toFixed(4)}</td>
+              <td>${r.high.toFixed(4)}</td>
+              <td>${r.low.toFixed(4)}</td>
+              <td>${r.close.toFixed(4)}</td>
+              <td class="${moveClass}">${r.movePct >= 0 ? "+" : ""}${r.movePct.toFixed(2)}%</td>
+              <td>$${r.fee.toFixed(2)}</td>
+              <td class="${pnlClass}"><strong>${r.pnl >= 0 ? "+" : ""}$${r.pnl.toFixed(2)}</strong></td>
+              <td class="${cumClass}"><strong>${r.cumPnl >= 0 ? "+" : ""}$${r.cumPnl.toFixed(2)}</strong></td>
+              <td>${statusBadge}</td>
+            </tr>
+          `;
+        })
+        .join("");
+    }
+
+    function exportCSV() {
+      if (!simulatedRows.length) {
+        alert("Сначала загрузите данные для расчёта.");
+        return;
+      }
+      const headers = ["Date", "Direction", "EntryOpen", "LiqPrice", "High", "Low", "ExitClose", "MovePct", "FeeUSD", "DailyPnL", "CumulativePnL", "Status"];
+      const lines = [headers.join(",")];
+      for (const r of simulatedRows) {
+        lines.push([
+          r.date, r.direction, r.open.toFixed(6), r.liqPrice.toFixed(6), r.high.toFixed(6), r.low.toFixed(6),
+          r.close.toFixed(6), r.movePct.toFixed(4), r.fee.toFixed(4), r.pnl.toFixed(4),
+          r.cumPnl.toFixed(4), r.status
+        ].join(","));
+      }
+      const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ADAUSDT_${currentDirection}_${currentTimeframe}_simulation.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function initChartHover() {
+      const canvas = document.getElementById("liveCandleChart");
+      const tooltip = document.getElementById("chartTooltip");
+
+      canvas.addEventListener("mousemove", (e) => {
+        if (!intradayCandles.length) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const padLeft = 64;
+        const padRight = 22;
+        const plotW = rect.width - padLeft - padRight;
+
+        if (x < padLeft || x > rect.width - padRight) {
+          hoverIndex = -1;
+          tooltip.style.display = "none";
+          drawCandleChart();
+          return;
+        }
+
+        const stepX = plotW / intradayCandles.length;
+        const idx = Math.min(intradayCandles.length - 1, Math.max(0, Math.floor((x - padLeft) / stepX)));
+        hoverIndex = idx;
+        const c = intradayCandles[idx];
+        const dayTrade = simulatedRows.find((r) => r.date === c.date);
+        const dtStr = new Date(c.time).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+
+        let tradeLine = "";
+        if (dayTrade) {
+          const sign = dayTrade.pnl >= 0 ? "+" : "";
+          tradeLine =
+            `<br/>Сделка дня (${dayTrade.direction}): <b>${sign}$${dayTrade.pnl.toFixed(2)}</b> [${dayTrade.status}]` +
+            `<br/>Вход: ${dayTrade.open.toFixed(4)} | Ликв.: ${dayTrade.liqPrice.toFixed(4)}`;
+        }
+
+        tooltip.innerHTML =
+          `<b>${dtStr}</b> (${currentTimeframe})<br/>` +
+          `O: ${c.open.toFixed(4)} | H: ${c.high.toFixed(4)}<br/>` +
+          `L: ${c.low.toFixed(4)} | C: ${c.close.toFixed(4)}` +
+          tradeLine;
+
+        tooltip.style.display = "block";
+        const leftPos = Math.min(rect.width - 250, Math.max(10, x + 14));
+        tooltip.style.left = leftPos + "px";
+        tooltip.style.top = "14px";
+        drawCandleChart();
+      });
+
+      canvas.addEventListener("mouseleave", () => {
+        hoverIndex = -1;
+        tooltip.style.display = "none";
+        drawCandleChart();
+      });
+    }
+
+    window.addEventListener("resize", () => {
+      drawCandleChart();
+      drawPnlChart();
+    });
+
+    window.addEventListener("DOMContentLoaded", () => {
+      document.getElementById("dateFrom").addEventListener("change", updateDaysCounter);
+      document.getElementById("dateTo").addEventListener("change", updateDaysCounter);
+      initChartHover();
+      setPresetDays(14);
+    });
+  </script>
+</body>
+</html>
