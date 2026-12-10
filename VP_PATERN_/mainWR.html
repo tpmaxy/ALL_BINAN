@@ -1316,7 +1316,7 @@
         `<i>Ставка $${sampleFin.stakeUsd}, авто-плечо ${sampleFin.leverage}x (поз. $${sampleFin.notionalUsd.toFixed(0)}).</i>`;
     }
 
-    function searchPatterns(candles, symbol, timeframe) {
+   function searchPatterns(candles, symbol, timeframe) {
       const accLen = 18;
       const dropLen = 12;
       const maxRangePct = Math.max(0.2, Number(maxRangeInput.value) || 1.8);
@@ -1335,7 +1335,6 @@
 
         const accStartIdx = i - dropLen - accLen;
         const accEndIdx = i - dropLen;
-
         if (noOverlap && accStartIdx <= occupiedUntilIdx) continue;
 
         let accHigh = -Infinity;
@@ -1351,9 +1350,7 @@
 
         let insideCloses = 0;
         for (let k = accStartIdx; k < accEndIdx; k++) {
-          if (candles[k].close >= accLow && candles[k].close <= accHigh) {
-            insideCloses++;
-          }
+          if (candles[k].close >= accLow && candles[k].close <= accHigh) insideCloses++;
         }
         if (insideCloses / accLen < 0.72) continue;
 
@@ -1370,7 +1367,6 @@
         const entryPrice = entryCandle.close;
         const dropPct = accLow > 0 ? ((accLow - lowPrice) / accLow) * 100 : 0;
         const reboundPct = lowPrice > 0 ? ((entryPrice - lowPrice) / lowPrice) * 100 : 0;
-
         if (dropPct < 0.35 && reboundPct < 0.35) continue;
 
         const symmetryRatio = dropPct > 0 ? Math.min(reboundPct / dropPct, dropPct / reboundPct) : 0;
@@ -1389,6 +1385,13 @@
         const tp2DownPrice = entryPrice * (1 - tp2Pct / 100);
         const slDownPrice = entryPrice * (1 + slPct / 100);
 
+        let maxHighAfter = entryPrice;
+        let minLowAfter = entryPrice;
+        let closeIdx = candles.length - 1;
+        let exitPrice = candles[candles.length - 1].close;
+        let exitDirection = null;
+        let closeReason = "В процессе (цель ещё не достигнута)";
+
         let hitTp1Up = false, tp1UpTime = null;
         let hitTp2Up = false, tp2UpTime = null;
         let hitSlUp = false, slUpTime = null;
@@ -1397,80 +1400,70 @@
         let hitTp2Down = false, tp2DownTime = null;
         let hitSlDown = false, slDownTime = null;
 
-        let maxHighAfter = entryPrice;
-        let minLowAfter = entryPrice;
-        let closeIdx = candles.length - 1;
-        let exitPrice = candles[candles.length - 1].close;
-        let exitDirection = null;
-        let closeReason = "В процессе (ещё не вышла — последняя свеча)";
-
         for (let j = i + 1; j < candles.length; j++) {
           const c = candles[j];
           if (c.high > maxHighAfter) maxHighAfter = c.high;
           if (c.low < minLowAfter) minLowAfter = c.low;
 
+          // Определяем направление сделки при первом касании TP1 или SL
           if (exitDirection === null) {
-            if (c.high >= tp1UpPrice) {
+            const upHit = c.high >= tp1UpPrice;
+            const downHit = c.low <= tp1DownPrice;
+            if (upHit && !downHit) {
               exitDirection = "ВВЕРХ";
-            } else if (c.low <= tp1DownPrice) {
+            } else if (downHit && !upHit) {
+              exitDirection = "ВНИЗ";
+            } else if (upHit && downHit) {
+              exitDirection = (c.high - entryPrice) >= (entryPrice - c.low) ? "ВВЕРХ" : "ВНИЗ";
+            } else if (c.low <= slUpPrice && c.high < slDownPrice) {
+              exitDirection = "ВВЕРХ";
+            } else if (c.high >= slDownPrice && c.low > slUpPrice) {
               exitDirection = "ВНИЗ";
             }
           }
 
-          if (!hitTp1Up && c.high >= tp1UpPrice) {
-            hitTp1Up = true;
-            tp1UpTime = c.time;
-          }
-          if (!hitTp2Up && c.high >= tp2UpPrice) {
-            hitTp2Up = true;
-            tp2UpTime = c.time;
-          }
-          if (!hitSlUp && c.low <= slUpPrice) {
-            hitSlUp = true;
-            slUpTime = c.time;
-          }
-
-          if (!hitTp1Down && c.low <= tp1DownPrice) {
-            hitTp1Down = true;
-            tp1DownTime = c.time;
-          }
-          if (!hitTp2Down && c.low <= tp2DownPrice) {
-            hitTp2Down = true;
-            tp2DownTime = c.time;
-          }
-          if (!hitSlDown && c.high >= slDownPrice) {
-            hitSlDown = true;
-            slDownTime = c.time;
-          }
-
-          if (hitTp2Up || hitTp2Down) {
-            closeIdx = j;
-            if (!exitDirection) exitDirection = hitTp2Up ? "ВВЕРХ" : "ВНИЗ";
-            exitPrice = hitTp2Up ? tp2UpPrice : tp2DownPrice;
-            closeReason = hitTp2Up
-              ? `Выход по TP2 ВВЕРХ (${fmtPrice(tp2UpPrice)}) в ${fmtTime(tp2UpTime)}`
-              : `Выход по TP2 ВНИЗ (${fmtPrice(tp2DownPrice)}) в ${fmtTime(tp2DownTime)}`;
-            break;
-          }
-
-          if (exitDirection === "ВВЕРХ" && hitSlUp) {
-            closeIdx = j;
-            exitPrice = slUpPrice;
-            closeReason = `Выход по SL (движение ВВЕРХ, стоп ${fmtPrice(slUpPrice)}) в ${fmtTime(slUpTime)}`;
-            break;
-          }
-          if (exitDirection === "ВНИЗ" && hitSlDown) {
-            closeIdx = j;
-            exitPrice = slDownPrice;
-            closeReason = `Выход по SL (движение ВНИЗ, стоп ${fmtPrice(slDownPrice)}) в ${fmtTime(slDownTime)}`;
-            break;
-          }
-          if (exitDirection === null && (hitSlUp || hitSlDown)) {
-            closeIdx = j;
-            exitDirection = hitSlUp ? "ВНИЗ" : "ВВЕРХ";
-            exitPrice = hitSlUp ? slUpPrice : slDownPrice;
-            closeReason = `Выход по SL в ${fmtTime(hitSlUp ? slUpTime : slDownTime)} (${fmtPrice(exitPrice)})`;
-            break;
+          if (exitDirection === "ВВЕРХ") {
+            if (!hitTp1Up && c.high >= tp1UpPrice) {
+              hitTp1Up = true;
+              tp1UpTime = c.time;
+            }
+            if (!hitTp2Up && c.high >= tp2UpPrice) {
+              hitTp2Up = true;
+              tp2UpTime = c.time;
+              closeIdx = j;
+              exitPrice = tp2UpPrice;
+              closeReason = `Выход по TP2 ВВЕРХ (${fmtPrice(tp2UpPrice)}) в ${fmtTime(tp2UpTime)}`;
+              break;
+            }
+            if (c.low <= slUpPrice) {
+              hitSlUp = true;
+              slUpTime = c.time;
+              closeIdx = j;
+              exitPrice = slUpPrice;
+              closeReason = `Выход по SL ВВЕРХ (${fmtPrice(slUpPrice)}) в ${fmtTime(slUpTime)}`;
+              break;
+            }
+          } else if (exitDirection === "ВНИЗ") {
+            if (!hitTp1Down && c.low <= tp1DownPrice) {
+              hitTp1Down = true;
+              tp1DownTime = c.time;
+            }
+            if (!hitTp2Down && c.low <= tp2DownPrice) {
+              hitTp2Down = true;
+              tp2DownTime = c.time;
+              closeIdx = j;
+              exitPrice = tp2DownPrice;
+              closeReason = `Выход по TP2 ВНИЗ (${fmtPrice(tp2DownPrice)}) в ${fmtTime(tp2DownTime)}`;
+              break;
+            }
+            if (c.high >= slDownPrice) {
+              hitSlDown = true;
+              slDownTime = c.time;
+              closeIdx = j;
+              exitPrice = slDownPrice;
+              closeReason = `Выход по SL ВНИЗ (${fmtPrice(slDownPrice)}) в ${fmtTime(slDownTime)}`;
+              break;
+            }
           }
         }
 
@@ -1480,10 +1473,10 @@
           exitDirection = maxUpPct >= maxDownPct ? "ВВЕРХ" : "ВНИЗ";
         }
 
-        const hitT1Any = hitTp1Up || hitTp1Down;
-        const hitT2Any = hitTp2Up || hitTp2Down;
-        const hitSLAny = hitSlUp || hitSlDown;
-        const isClosed = hitT2Any || (exitDirection === "ВВЕРХ" && hitSlUp) || (exitDirection === "ВНИЗ" && hitSlDown);
+        const hitT1Any = exitDirection === "ВВЕРХ" ? hitTp1Up : hitTp1Down;
+        const hitT2Any = exitDirection === "ВВЕРХ" ? hitTp2Up : hitTp2Down;
+        const hitSLAny = exitDirection === "ВВЕРХ" ? hitSlUp : hitSlDown;
+        const isClosed = hitT2Any || hitSLAny;
         const isLiveOpen = !isClosed && (candles.length - 1 - i <= 60);
         const durationBars = closeIdx - i;
         const exitTime = candles[closeIdx].time;
@@ -1491,21 +1484,18 @@
           ? `${fmtTime(exitTime)} @ ${fmtPrice(exitPrice)} (${durationBars} св.)`
           : `Ещё не вышла (${fmtTime(exitTime)}, ${durationBars} св.)`;
 
-        let noReasonT1 = "";
-        if (!hitT1Any) {
-          noReasonT1 = `TP1 не взят ни вверх (макс. +${maxUpPct.toFixed(2)}% из +${tp1Pct}%), ни вниз (макс. -${maxDownPct.toFixed(2)}% из -${tp1Pct}%).`;
-        }
-
-        let noReasonT2 = "";
-        if (!hitT2Any) {
-          noReasonT2 = `TP2 не взят ни вверх (макс. +${maxUpPct.toFixed(2)}% из +${tp2Pct}%), ни вниз (макс. -${maxDownPct.toFixed(2)}% из -${tp2Pct}%).`;
-        }
+        const noReasonT1 = !hitT1Any
+          ? `TP1 (${exitDirection}) не взят (вверх макс. +${maxUpPct.toFixed(2)}%, вниз макс. -${maxDownPct.toFixed(2)}%).`
+          : "";
+        const noReasonT2 = !hitT2Any
+          ? `TP2 (${exitDirection}) не взят (вверх макс. +${maxUpPct.toFixed(2)}%, вниз макс. -${maxDownPct.toFixed(2)}%).`
+          : "";
 
         const vStatusText = isVShape
           ? `V сложился: ДА (спуск -${dropPct.toFixed(2)}%, отскок +${reboundPct.toFixed(2)}%).`
           : `V сложился: НЕТ (спуск -${dropPct.toFixed(2)}%, отскок +${reboundPct.toFixed(2)}%).`;
 
-        const summaryReason = `${isLiveOpen ? "ТЕКУЩАЯ ОНЛАЙН-СДЕЛКА. " : ""}Вышла: ${exitDirection}. ${vStatusText} Момент выхода: ${exitMomentLabel}. ${closeReason}.`;
+        const summaryReason = `${isLiveOpen ? "ТЕКУЩАЯ ОНЛАЙН-СДЕЛКА. " : ""}Направление: ${exitDirection}. ${vStatusText} Момент выхода: ${exitMomentLabel}. ${closeReason}.`;
 
         found.push({
           id: `${symbol}_${timeframe}_${entryCandle.time}`,
@@ -1578,10 +1568,7 @@
         });
 
         occupiedUntilIdx = Math.max(occupiedUntilIdx, closeIdx);
-
-        if (waitSequential) {
-          nextAllowedEntryIdx = closeIdx + 1;
-        } else if (noOverlap) {
+        if (waitSequential || noOverlap) {
           nextAllowedEntryIdx = closeIdx + 1;
         } else {
           nextAllowedEntryIdx = i + 12;
@@ -1589,6 +1576,18 @@
       }
 
       return found;
+    }
+
+    function patternSimilarityScore(a, b) {
+      let score = 0;
+      if (a.exitDirection === b.exitDirection) score += 2;
+      if (a.timeframe === b.timeframe) score += 1;
+      if (a.isVShape === b.isVShape) score += 1;
+      if (a.hitT1Any === b.hitT1Any && a.hitT2Any === b.hitT2Any) score += 1;
+      const diffMinutes = Math.abs(a.entryTime - b.entryTime) / 60;
+      if (diffMinutes <= 25) score += 2;
+      if (Math.abs(a.impulsePct - b.impulsePct) < 0.35) score += 1;
+      return score;
     }
 
     function patternSimilarityScore(a, b) {
