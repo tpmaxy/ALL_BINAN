@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Binance Backtester & LIVE: TP/SL Clouds + Signals</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; padding: 20px; background: #0f172a; color: #e2e8f0; }
+    .container { max-width: 1280px; margin: 0 auto; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px; }
+    h1 { font-size: 20px; margin: 0; color: #f8fafc; }
+    .live-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: #334155; color: #94a3b8;
+    }
+    .live-badge.active { background: rgba(34, 197, 94, 0.15); color: #22c55e; border: 1px solid #22c55e; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #64748b; }
+    .live-badge.active .dot { background: #22c55e; animation: pulse 1.2s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+      gap: 10px;
+      background: #1e293b;
+      padding: 14px;
+      border-radius: 10px;
+      margin-bottom: 14px;
+      align-items: end;
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    label { font-size: 11px; color: #94a3b8; }
+    input, select, button {
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 13px;
+    }
+    button {
+      background: #3b82f6; border: none; font-weight: 600; cursor: pointer; transition: 0.2s;
+    }
+    button:hover { background: #2563eb; }
+    button.live-btn { background: #10b981; }
+    button.live-btn:hover { background: #059669; }
+    button.live-btn.stop { background: #ef4444; }
+    button.live-btn.stop:hover { background: #dc2626; }
+    button.sec-btn { background: #334155; }
+    button.sec-btn:hover { background: #475569; }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .stat-card {
+      background: #1e293b; padding: 12px 14px; border-radius: 10px; border: 1px solid #334155;
+    }
+    .stat-label { font-size: 11px; color: #94a3b8; margin-bottom: 4px; }
+    .stat-val { font-size: 17px; font-weight: 700; }
+    .pos { color: #22c55e; }
+    .neg { color: #ef4444; }
+
+    .chart-box {
+      background: #1e293b; padding: 12px; border-radius: 10px; border: 1px solid #334155;
+      margin-bottom: 14px; overflow-x: auto; position: relative;
+    }
+    canvas { display: block; width: 100%; height: 480px; }
+    .legend { display: flex; gap: 16px; font-size: 12px; color: #94a3b8; margin-top: 8px; flex-wrap: wrap; }
+    .legend span { display: inline-flex; align-items: center; gap: 5px; }
+    .box { width: 12px; height: 10px; border-radius: 2px; display: inline-block; }
+
+    table {
+      width: 100%; border-collapse: collapse; background: #1e293b;
+      border-radius: 10px; overflow: hidden; font-size: 13px;
+    }
+    th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid #334155; }
+    th { background: #0f172a; color: #94a3b8; font-weight: 600; }
+    tr:last-child td { border-bottom: none; }
+    .status { font-size: 13px; color: #94a3b8; margin-bottom: 10px; }
+
+    /* Всплывающие уведомления */
+    #toast-container {
+      position: fixed; top: 20px; right: 20px; z-index: 9999;
+      display: flex; flex-direction: column; gap: 10px; max-width: 320px;
+    }
+    .toast {
+      background: #1e293b; border-left: 4px solid #3b82f6; color: #f8fafc;
+      padding: 12px 14px; border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.45);
+      font-size: 13px; animation: slideIn 0.25s ease-out;
+    }
+    .toast.short { border-left-color: #f97316; }
+    .toast.long { border-left-color: #22c55e; }
+    .toast-title { font-weight: 700; margin-bottom: 4px; }
+    @keyframes slideIn { from { transform: translateX(120%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+  </style>
+</head>
+<body>
+  <div id="toast-container"></div>
+
+  <div class="container">
+    <div class="header">
+      <h1>Бэктестер & LIVE: Свинг-зоны, облака TP/SL и сигналы</h1>
+      <div id="liveBadge" class="live-badge"><span class="dot"></span> <span id="liveText">ОФФЛАЙН</span></div>
+    </div>
+
+    <div class="controls">
+      <div class="field">
+        <label>Торговая пара</label>
+        <input id="symbol" value="BTCUSDT" />
+      </div>
+      <div class="field">
+        <label>Таймфрейм</label>
+        <select id="interval">
+          <option value="1m">1m</option>
+          <option value="5m" selected>5m</option>
+          <option value="15m">15m</option>
+          <option value="1h">1h</option>
+          <option value="4h">4h</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Кол-во свечей</label>
+        <input id="limit" type="number" value="180" min="50" max="500" />
+      </div>
+      <div class="field">
+        <label>Период свинга</label>
+        <input id="swingLen" type="number" value="5" min="2" max="20" />
+      </div>
+      <div class="field">
+        <label>Stop Loss (%)</label>
+        <input id="slPct" type="number" value="0.5" step="0.1" min="0.1" />
+      </div>
+      <div class="field">
+        <label>Risk / Reward (1:X)</label>
+        <input id="rr" type="number" value="2" step="0.5" min="0.5" />
+      </div>
+      <div class="field">
+        <label>Размер сделки (USDT)</label>
+        <input id="size" type="number" value="1000" min="10" />
+      </div>
+      <div class="field">
+        <button id="runBtn">Загрузить историю</button>
+      </div>
+      <div class="field">
+        <button id="liveBtn" class="live-btn">Включить LIVE</button>
+      </div>
+      <div class="field">
+        <button id="notifBtn" class="sec-btn">Уведомления</button>
+      </div>
+    </div>
+
+    <div id="status" class="status">Нажмите «Загрузить историю» или «Включить LIVE» для старта.</div>
+
+    <div class="stats">
+      <div class="stat-card">
+        <div class="stat-label">Всего сделок</div>
+        <div class="stat-val" id="stTrades">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Винрейт</div>
+        <div class="stat-val" id="stWinRate">0%</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Прибыльных / Убыточных</div>
+        <div class="stat-val" id="stWL">0 / 0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Чистый PnL (USDT)</div>
+        <div class="stat-val" id="stPnL">0.00</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Текущая позиция / ордер</div>
+        <div class="stat-val" id="stActive" style="font-size: 13px; color: #38bdf8;">Нет</div>
+      </div>
+    </div>
+
+    <div class="chart-box">
+      <canvas id="chart" width="1220" height="480"></canvas>
+      <div class="legend">
+        <span><i class="box" style="background: rgba(34, 197, 94, 0.25); border: 1px solid #22c55e;"></i> Облако Take Profit</span>
+        <span><i class="box" style="background: rgba(239, 68, 68, 0.25); border: 1px solid #ef4444;"></i> Облако Stop Loss</span>
+        <span><i class="box" style="background: #f97316; border-radius: 50%;"></i> Вход SHORT</span>
+        <span><i class="box" style="background: #38bdf8; border-radius: 50%;"></i> Вход LONG</span>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Тип</th>
+          <th>Время входа</th>
+          <th>Цена входа</th>
+          <th>SL</th>
+          <th>TP</th>
+          <th>Выход</th>
+          <th>Результат</th>
+          <th>PnL (USDT)</th>
+        </tr>
+      </thead>
+      <tbody id="logBody"></tbody>
+    </table>
+  </div>
+
+  <script>
+    const runBtn = document.getElementById('runBtn');
+    const liveBtn = document.getElementById('liveBtn');
+    const notifBtn = document.getElementById('notifBtn');
+    const statusEl = document.getElementById('status');
+    const liveBadge = document.getElementById('liveBadge');
+    const liveText = document.getElementById('liveText');
+    const canvas = document.getElementById('chart');
+    const ctx = canvas.getContext('2d');
+
+    let candles = [];
+    let ws = null;
+    let isLive = false;
+    let lastNotifiedKey = null;
+
+    runBtn.addEventListener('click', () => loadAndRender(false));
+    liveBtn.addEventListener('click', toggleLive);
+    notifBtn.addEventListener('click', requestNotificationPermission);
+
+    function playBeep(type = 'signal') {
+      try {
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.type = 'sine';
+        osc.frequency.value = type === 'LONG' ? 880 : type === 'SHORT' ? 520 : 660;
+        gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.35);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.35);
+      } catch (e) {}
+    }
+
+    function requestNotificationPermission() {
+      if (!('Notification' in window)) {
+        showToast('Уведомления', 'Браузер не поддерживает системные уведомления.');
+        return;
+      }
+      Notification.requestPermission().then(perm => {
+        showToast('Уведомления', perm === 'granted' ? 'Системные уведомления включены!' : 'Доступ к уведомлениям отклонён.');
+      });
+    }
+
+    function showToast(title, message, kind = 'signal') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = `toast ${kind.toLowerCase()}`;
+      el.innerHTML = `<div class="toast-title">${title}</div><div>${message}</div>`;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 6000);
+    }
+
+    function notifySignal(title, message, kind) {
+      playBeep(kind);
+      showToast(title, message, kind);
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification(title, { body: message });
+      }
+    }
+
+    async function fetchKlines(symbol, interval, limit) {
+      const url = `https://api.binance.com/api/v3/klines?symbol=${symbol.toUpperCase()}&interval=${interval}&limit=${limit}`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`Ошибка API Binance: ${res.status}`);
+      const raw = await res.json();
+      return raw.map(k => ({
+        time: k[0],
+        open: parseFloat(k[1]),
+        high: parseFloat(k[2]),
+        low: parseFloat(k[3]),
+        close: parseFloat(k[4])
+      }));
+    }
+
+    function detectSwings(data, len) {
+      const highs = [], lows = [];
+      for (let i = len; i < data.length - len; i++) {
+        let isHigh = true, isLow = true;
+        for (let j = i - len; j <= i + len; j++) {
+          if (j === i) continue;
+          if (data[j].high >= data[i].high) isHigh = false;
+          if (data[j].low <= data[i].low) isLow = false;
+        }
+        if (isHigh) highs.push({ idx: i, price: data[i].high, confirmedAt: i + len });
+        if (isLow) lows.push({ idx: i, price: data[i].low, confirmedAt: i + len });
+      }
+      return { highs, lows };
+    }
+
+    function simulateStrategy(data, swingLen, slPct, rr, size) {
+      const { highs, lows } = detectSwings(data, swingLen);
+      let activeSellLimit = null;
+      let activeBuyLimit = null;
+      let openPos = null;
+      const trades = [];
+
+      const highsByConfirm = {};
+      highs.forEach(h => highsByConfirm[h.confirmedAt] = h);
+      const lowsByConfirm = {};
+      lows.forEach(l => lowsByConfirm[l.confirmedAt] = l);
+
+      for (let i = 0; i < data.length; i++) {
+        const c = data[i];
+
+        if (highsByConfirm[i]) activeSellLimit = highsByConfirm[i].price;
+        if (lowsByConfirm[i]) activeBuyLimit = lowsByConfirm[i].price;
+
+        if (openPos) {
+          if (openPos.type === 'SHORT') {
+            if (c.high >= openPos.sl) {
+              closeTrade(openPos, c, i, openPos.sl, 'SL', trades);
+              openPos = null;
+            } else if (c.low <= openPos.tp) {
+              closeTrade(openPos, c, i, openPos.tp, 'TP', trades);
+              openPos = null;
+            }
+          } else {
+            if (c.low <= openPos.sl) {
+              closeTrade(openPos, c, i, openPos.sl, 'SL', trades);
+              openPos = null;
+            } else if (c.high >= openPos.tp) {
+              closeTrade(openPos, c, i, openPos.tp, 'TP', trades);
+              openPos = null;
+            }
+          }
+          continue;
+        }
+
+        if (activeSellLimit && c.high >= activeSellLimit && c.low <= activeSellLimit) {
+          const entry = activeSellLimit;
+          const sl = entry * (1 + slPct / 100);
+          const tp = entry - (sl - entry) * rr;
+          openPos = { type: 'SHORT', entryIdx: i, entryTime: c.time, entry, sl, tp, size };
+          activeSellLimit = null;
+        } else if (activeBuyLimit && c.low <= activeBuyLimit && c.high >= activeBuyLimit) {
+          const entry = activeBuyLimit;
+          const sl = entry * (1 - slPct / 100);
+          const tp = entry + (entry - sl) * rr;
+          openPos = { type: 'LONG', entryIdx: i, entryTime: c.time, entry, sl, tp, size };
+          activeBuyLimit = null;
+        }
+      }
+
+      return { trades, highs, lows, openPos, activeSellLimit, activeBuyLimit };
+    }
+
+    function closeTrade(pos, candle, exitIdx, exitPrice, reason, trades) {
+      const pctChange = pos.type === 'LONG'
+        ? (exitPrice - pos.entry) / pos.entry
+        : (pos.entry - exitPrice) / pos.entry;
+      trades.push({
+        ...pos,
+        exitIdx,
+        exitTime: candle.time,
+        exitPrice,
+        reason,
+        pnl: pctChange * pos.size
+      });
+    }
+
+    function drawChart(data, sim, slPct, rr) {
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const padTop = 20, padBottom = 25, padLeft = 10, padRight = 85;
+      const plotW = w - padLeft - padRight;
+      const plotH = h - padTop - padBottom;
+
+      // Учитываем TP/SL в масштабе графика
+      let minPrice = Math.min(...data.map(c => c.low));
+      let maxPrice = Math.max(...data.map(c => c.high));
+
+      const checkBounds = (p) => {
+        if (p < minPrice) minPrice = p;
+        if (p > maxPrice) maxPrice = p;
+      };
+      sim.trades.forEach(t => { checkBounds(t.sl); checkBounds(t.tp); });
+      if (sim.openPos) { checkBounds(sim.openPos.sl); checkBounds(sim.openPos.tp); }
+
+      const range = (maxPrice - minPrice) || 1;
+      const futureSlots = 12; // место справа для облака нового сигнала
+      const totalSlots = data.length + futureSlots;
+
+      const xFor = i => padLeft + (i / (totalSlots - 1)) * plotW;
+      const yFor = p => padTop + ((maxPrice - p) / range) * plotH;
+
+      // Сетка
+      ctx.strokeStyle = '#334155';
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '11px sans-serif';
+      for (let i = 0; i <= 6; i++) {
+        const p = minPrice + (range * i) / 6;
+        const y = yFor(p);
+        ctx.beginPath();
+        ctx.moveTo(padLeft, y);
+        ctx.lineTo(w - padRight, y);
+        ctx.stroke();
+        ctx.fillText(p.toFixed(2), w - padRight + 6, y + 4);
+      }
+
+      // 1. Облака TP и SL для ПРОШЛЫХ сделок
+      sim.trades.forEach(t => {
+        const x1 = xFor(t.entryIdx);
+        const x2 = Math.max(x1 + 8, xFor(t.exitIdx));
+        const rectW = x2 - x1;
+        const yEntry = yFor(t.entry);
+        const yTP = yFor(t.tp);
+        const ySL = yFor(t.sl);
+
+        // Облако TP (зеленое)
+        ctx.fillStyle = 'rgba(34, 197, 94, 0.16)';
+        ctx.fillRect(x1, Math.min(yEntry, yTP), rectW, Math.abs(yTP - yEntry));
+        ctx.strokeStyle = 'rgba(34, 197, 94, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x1, Math.min(yEntry, yTP), rectW, Math.abs(yTP - yEntry));
+
+        // Облако SL (красное)
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.16)';
+        ctx.fillRect(x1, Math.min(yEntry, ySL), rectW, Math.abs(ySL - yEntry));
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.45)';
+        ctx.strokeRect(x1, Math.min(yEntry, ySL), rectW, Math.abs(ySL - yEntry));
+      });
+
+      // 2. Облако TP и SL для ТЕКУЩЕЙ ОТКРЫТОЙ ПОЗИЦИИ
+      if (sim.openPos) {
+        const p = sim.openPos;
+        const x1 = xFor(p.entryIdx);
+        const x2 = xFor(data.length - 1 + futureSlots);
+        const rectW = x2 - x1;
+        const yEntry = yFor(p.entry);
+        const yTP = yFor(p.tp);
+        const ySL = yFor(p.sl);
+
+        ctx.fillStyle = 'rgba(34, 197, 94, 0.25)';
+        ctx.fillRect(x1, Math.min(yEntry, yTP), rectW, Math.abs(yTP - yEntry));
+        ctx.strokeStyle = '#22c55e';
+        ctx.setLineDash([4, 3]);
+        ctx.strokeRect(x1, Math.min(yEntry, yTP), rectW, Math.abs(yTP - yEntry));
+
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
+        ctx.fillRect(x1, Math.min(yEntry, ySL), rectW, Math.abs(ySL - yEntry));
+        ctx.strokeStyle = '#ef4444';
+        ctx.strokeRect(x1, Math.min(yEntry, ySL), rectW, Math.abs(ySL - yEntry));
+        ctx.setLineDash([]);
+      } else {
+        // 3. Предпросмотр облака для ОТЛОЖЕННОГО лимитного ордера (нового сигнала)
+        const drawPendingCloud = (price, type) => {
+          const sl = type === 'SHORT' ? price * (1 + slPct / 100) : price * (1 - slPct / 100);
+          const tp = type === 'SHORT' ? price - (sl - price) * rr : price + (price - sl) * rr;
+          const x1 = xFor(data.length - 1);
+          const x2 = xFor(data.length - 1 + futureSlots);
+          const rectW = x2 - x1;
+          const yEntry = yFor(price), yTP = yFor(tp), ySL = yFor(sl);
+
+          ctx.fillStyle = 'rgba(34, 197, 94, 0.14)';
+          ctx.fillRect(x1, Math.min(yEntry, yTP), rectW, Math.abs(yTP - yEntry));
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.14)';
+          ctx.fillRect(x1, Math.min(yEntry, ySL), rectW, Math.abs(ySL - yEntry));
+
+          ctx.strokeStyle = type === 'SHORT' ? '#f97316' : '#38bdf8';
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.moveTo(x1 - 40, yEntry);
+          ctx.lineTo(x2, yEntry);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = type === 'SHORT' ? '#f97316' : '#38bdf8';
+          ctx.fillText(`${type === 'SHORT' ? 'Sell' : 'Buy'} Limit`, x1 + 4, yEntry - 4);
+        };
+        if (sim.activeSellLimit) drawPendingCloud(sim.activeSellLimit, 'SHORT');
+        if (sim.activeBuyLimit) drawPendingCloud(sim.activeBuyLimit, 'LONG');
+      }
+
+      // 4. Свечи
+      const candleW = Math.max(2, plotW / totalSlots - 1.5);
+      data.forEach((c, i) => {
+        const x = xFor(i);
+        const color = c.close >= c.open ? '#22c55e' : '#ef4444';
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = 1;
+
+        ctx.beginPath();
+        ctx.moveTo(x, yFor(c.high));
+        ctx.lineTo(x, yFor(c.low));
+        ctx.stroke();
+
+        const yOpen = yFor(c.open), yClose = yFor(c.close);
+        ctx.fillRect(x - candleW / 2, Math.min(yOpen, yClose), candleW, Math.max(1, Math.abs(yClose - yOpen)));
+      });
+
+      // 5. Точки входа
+      const drawEntryDot = (idx, price, type) => {
+        ctx.beginPath();
+        ctx.arc(xFor(idx), yFor(price), 4, 0, Math.PI * 2);
+        ctx.fillStyle = type === 'SHORT' ? '#f97316' : '#38bdf8';
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      };
+      sim.trades.forEach(t => drawEntryDot(t.entryIdx, t.entry, t.type));
+      if (sim.openPos) drawEntryDot(sim.openPos.entryIdx, sim.openPos.entry, sim.openPos.type);
+    }
+
+    function renderResults(sim) {
+      const trades = sim.trades;
+      const total = trades.length;
+      const wins = trades.filter(t => t.reason === 'TP').length;
+      const losses = total - wins;
+      const winRate = total ? ((wins / total) * 100).toFixed(1) : '0.0';
+      const netPnL = trades.reduce((acc, t) => acc + t.pnl, 0);
+
+      document.getElementById('stTrades').textContent = total;
+      document.getElementById('stWinRate').textContent = `${winRate}%`;
+      document.getElementById('stWL').textContent = `${wins} / ${losses}`;
+      const pnlEl = document.getElementById('stPnL');
+      pnlEl.textContent = `${netPnL >= 0 ? '+' : ''}${netPnL.toFixed(2)}`;
+      pnlEl.className = `stat-val ${netPnL >= 0 ? 'pos' : 'neg'}`;
+
+      const activeEl = document.getElementById('stActive');
+      if (sim.openPos) {
+        activeEl.textContent = `${sim.openPos.type} @ ${sim.openPos.entry.toFixed(2)}`;
+        activeEl.style.color = sim.openPos.type === 'LONG' ? '#22c55e' : '#f97316';
+      } else if (sim.activeSellLimit || sim.activeBuyLimit) {
+        const txt = [];
+        if (sim.activeSellLimit) txt.push(`SLim: ${sim.activeSellLimit.toFixed(2)}`);
+        if (sim.activeBuyLimit) txt.push(`BLim: ${sim.activeBuyLimit.toFixed(2)}`);
+        activeEl.textContent = txt.join(' | ');
+        activeEl.style.color = '#38bdf8';
+      } else {
+        activeEl.textContent = 'Нет';
+        activeEl.style.color = '#94a3b8';
+      }
+
+      const tbody = document.getElementById('logBody');
+      tbody.innerHTML = '';
+      trades.slice().reverse().forEach((t, idx) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${trades.length - idx}</td>
+          <td>${t.type}</td>
+          <td>${new Date(t.entryTime).toLocaleString('ru-RU')}</td>
+          <td>${t.entry.toFixed(2)}</td>
+          <td>${t.sl.toFixed(2)}</td>
+          <td>${t.tp.toFixed(2)}</td>
+          <td>${t.exitPrice.toFixed(2)}</td>
+          <td class="${t.reason === 'TP' ? 'pos' : 'neg'}">${t.reason}</td>
+          <td class="${t.pnl >= 0 ? 'pos' : 'neg'}">${t.pnl >= 0 ? '+' : ''}${t.pnl.toFixed(2)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function updateView(isLiveTick = false) {
+      const swingLen = parseInt(document.getElementById('swingLen').value, 10);
+      const slPct = parseFloat(document.getElementById('slPct').value);
+      const rr = parseFloat(document.getElementById('rr').value);
+      const size = parseFloat(document.getElementById('size').value);
+
+      const sim = simulateStrategy(candles, swingLen, slPct, rr, size);
+      drawChart(candles, sim, slPct, rr);
+      renderResults(sim);
+
+      // Проверка новых сигналов в LIVE-режиме
+      if (isLiveTick && sim.openPos) {
+        const key = `${sim.openPos.type}_${sim.openPos.entryTime}_${sim.openPos.entry}`;
+        if (lastNotifiedKey !== key) {
+          lastNotifiedKey = key;
+          notifySignal(
+            `Новый сигнал: ${sim.openPos.type}`,
+            `Вход: ${sim.openPos.entry.toFixed(2)} | TP: ${sim.openPos.tp.toFixed(2)} | SL: ${sim.openPos.sl.toFixed(2)}`,
+            sim.openPos.type
+          );
+        }
+      }
+    }
+
+    async function loadAndRender(startLiveAfter = false) {
+      const symbol = document.getElementById('symbol').value.trim();
+      const interval = document.getElementById('interval').value;
+      const limit = parseInt(document.getElementById('limit').value, 10);
+      statusEl.textContent = 'Загрузка данных с Binance...';
+      try {
+        candles = await fetchKlines(symbol, interval, limit);
+        updateView(false);
+        statusEl.textContent = `Загружено ${candles.length} свечей по ${symbol.toUpperCase()} (${interval}).`;
+        if (startLiveAfter) connectWebSocket(symbol, interval);
+      } catch (err) {
+        statusEl.textContent = `Ошибка: ${err.message}`;
+      }
+    }
+
+    function connectWebSocket(symbol, interval) {
+      if (ws) ws.close();
+      const wsUrl = `wss://stream.binance.com:9443/ws/${symbol.toLowerCase()}@kline_${interval}`;
+      ws = new WebSocket(wsUrl);
+
+      ws.onopen = () => {
+        isLive = true;
+        liveBadge.classList.add('active');
+        liveText.textContent = `LIVE: ${symbol.toUpperCase()} ${interval}`;
+        liveBtn.textContent = 'Остановить LIVE';
+        liveBtn.classList.add('stop');
+      };
+
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data);
+        const k = msg.k;
+        const bar = {
+          time: k.t,
+          open: parseFloat(k.o),
+          high: parseFloat(k.h),
+          low: parseFloat(k.l),
+          close: parseFloat(k.c)
+        };
+        const last = candles[candles.length - 1];
+        if (last && last.time === bar.time) {
+          candles[candles.length - 1] = bar;
+        } else {
+          candles.push(bar);
+          if (candles.length > 500) candles.shift();
+        }
+        updateView(true);
+      };
+
+      ws.onclose = () => {
+        isLive = false;
+        liveBadge.classList.remove('active');
+        liveText.textContent = 'ОФФЛАЙН';
+        liveBtn.textContent = 'Включить LIVE';
+        liveBtn.classList.remove('stop');
+      };
+    }
+
+    function toggleLive() {
+      if (isLive && ws) {
+        ws.close();
+      } else {
+        loadAndRender(true);
+      }
+    }
+  </script>
+</body>
+</html>
